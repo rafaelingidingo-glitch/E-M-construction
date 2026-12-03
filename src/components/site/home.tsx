@@ -26,6 +26,7 @@ import {
   WA_QUOTE,
   waProduct,
   type PageId,
+  type Project,
 } from "@/lib/site-data";
 import { Reveal, StaggerGroup, StaggerItem, ParallaxImage } from "@/components/site/motion";
 import {
@@ -49,13 +50,15 @@ import {
 
 interface HomeProps {
   onNavigate: (page: PageId) => void;
+  projects?: Project[];
+  images?: Record<string, string>;
 }
 
 // ================================================================
 // HERO — replicates the referenced ui.jpg design
 // ================================================================
 
-function Hero({ onNavigate }: HomeProps) {
+function Hero({ onNavigate, images }: HomeProps) {
   const reduce = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({
@@ -76,7 +79,7 @@ function Hero({ onNavigate }: HomeProps) {
         {/* Parallax background photo */}
         <div className="absolute inset-0 overflow-hidden">
           <motion.img
-            src={IMAGES.heroBuilding}
+            src={images?.heroBuilding || IMAGES.heroBuilding}
             alt="Modern commercial building facade against a clear sky"
             style={{ y: bgY, scale: bgScale }}
             className="absolute inset-0 h-full w-full object-cover will-change-transform"
@@ -197,7 +200,7 @@ function Hero({ onNavigate }: HomeProps) {
 // COMPANY INTRODUCTION
 // ================================================================
 
-function Introduction({ onNavigate }: HomeProps) {
+function Introduction({ onNavigate, images }: HomeProps) {
   return (
     <section className="mx-auto w-full max-w-6xl px-5 py-16 sm:px-8 sm:py-24" aria-labelledby="intro-heading">
       <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
@@ -214,7 +217,7 @@ function Introduction({ onNavigate }: HomeProps) {
             className="relative overflow-hidden rounded-[1.75rem] shadow-[0_20px_50px_rgba(34,34,34,0.12)]"
           >
             <img
-              src={IMAGES.introWorkers}
+              src={images?.introWorkers || IMAGES.introWorkers}
               alt="E&M engineers in branded safety helmets reviewing construction plans"
               loading="lazy"
               className="aspect-[4/3] w-full object-cover will-change-transform"
@@ -496,8 +499,8 @@ function WhyChooseUs() {
 // vertical scrolling (GSAP ScrollTrigger + scrub)
 // ================================================================
 
-function FeaturedProjects({ onNavigate }: HomeProps) {
-  const featured = PROJECTS.slice(0, 6);
+function FeaturedProjects({ onNavigate, projects = PROJECTS }: HomeProps) {
+  const featured = projects.slice(0, 6);
   const sectionRef = useRef<HTMLElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);

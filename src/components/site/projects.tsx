@@ -8,32 +8,39 @@ import {
   PROJECT_CATEGORIES,
   WA_QUOTE,
   type PageId,
+  type Project,
 } from "@/lib/site-data";
 import { PageHero, SectionHeading } from "@/components/site/page-hero";
 import { Reveal, StaggerGroup, StaggerItem } from "@/components/site/motion";
 
 interface ProjectsPageProps {
   onNavigate: (page: PageId) => void;
+  projects?: Project[];
+  images?: Record<string, string>;
 }
 
-export function ProjectsPage({ onNavigate }: ProjectsPageProps) {
+export function ProjectsPage({
+  onNavigate,
+  projects = PROJECTS,
+  images,
+}: ProjectsPageProps) {
   const [category, setCategory] = useState<string>("All");
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const filtered = useMemo(
     () =>
-      PROJECTS.filter((p) => category === "All" || p.category === category),
-    [category]
+      projects.filter((p) => category === "All" || p.category === category),
+    [category, projects]
   );
 
-  const active = PROJECTS.find((p) => p.id === activeId) ?? null;
+  const active = projects.find((p) => p.id === activeId) ?? null;
 
   return (
     <>
       <PageHero
         title="Our Project Gallery."
         subtitle="A portfolio of our ongoing and completed residential, commercial, and structural works across Tanzania."
-        image="/projects/project.jpeg"
+        image={images?.projectsHero || "/projects/project.jpeg"}
         alt="E&M Construction residential building project"
       />
 

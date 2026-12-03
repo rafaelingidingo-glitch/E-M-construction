@@ -7,6 +7,7 @@ import { Reveal, StaggerGroup, StaggerItem } from "@/components/site/motion";
 
 interface AboutProps {
   onNavigate: (page: PageId) => void;
+  images?: Record<string, string>;
 }
 
 const CORE_VALUES = [
@@ -32,13 +33,17 @@ const CORE_VALUES = [
   },
 ];
 
-export function About({ onNavigate }: AboutProps) {
+export function About({ onNavigate, images }: AboutProps) {
+  const teamPlansImg = images?.teamPlans || IMAGES.teamPlans;
+  const plasteringImg = images?.plastering || IMAGES.plastering;
+  const welderImg = images?.welder || IMAGES.welder;
+
   return (
     <>
       <PageHero
         title="Your Trusted Partner in Construction."
         subtitle="E&M Construction Company Limited — construction services and quality building materials, from foundation to completion."
-        image={IMAGES.teamPlans}
+        image={teamPlansImg}
         alt="Construction workers in hard hats reviewing plans on site"
       />
 
@@ -72,7 +77,7 @@ export function About({ onNavigate }: AboutProps) {
             <div className="absolute -right-3 -top-3 h-24 w-24 rounded-3xl bg-sage sm:h-28 sm:w-28" aria-hidden="true" />
             <div className="relative overflow-hidden rounded-[1.75rem] shadow-[0_20px_50px_rgba(34,34,34,0.12)]">
               <img
-                src={IMAGES.plastering}
+                src={plasteringImg}
                 alt="Worker plastering an interior wall"
                 loading="lazy"
                 className="aspect-[4/3] w-full object-cover"
@@ -147,7 +152,7 @@ export function About({ onNavigate }: AboutProps) {
           <Reveal direction="left">
             <figure className="relative overflow-hidden rounded-[1.75rem] shadow-[0_20px_50px_rgba(34,34,34,0.12)]">
               <img
-                src={IMAGES.welder}
+                src={welderImg}
                 alt="Welder at work on a construction site"
                 loading="lazy"
                 className="aspect-[4/5] w-full object-cover sm:aspect-[4/4.4]"

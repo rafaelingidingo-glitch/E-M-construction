@@ -7,22 +7,33 @@ import { Reveal } from "@/components/site/motion";
 
 interface ServicesPageProps {
   onNavigate: (page: PageId) => void;
+  images?: Record<string, string>;
 }
 
-export function ServicesPage({ onNavigate }: ServicesPageProps) {
+const SERVICE_IMAGE_KEYS: Record<string, string> = {
+  "house-construction": "modernHouse",
+  "architectural-drawing": "villaWhite",
+  "materials-transportation": "cement",
+  "land-sales": "landSale",
+};
+
+export function ServicesPage({ onNavigate, images }: ServicesPageProps) {
   return (
     <>
       <PageHero
         title="Construction Services Built Around Your Project."
         subtitle="Building construction, civil engineering and construction works, and dependable building material supply — under one roof."
-        image={IMAGES.buildingConstruction}
+        image={images?.buildingConstruction || IMAGES.buildingConstruction}
         alt="House under construction with crane on site"
       />
 
       {/* Detailed service blocks */}
       <section className="mx-auto w-full max-w-6xl px-5 py-16 sm:px-8 sm:py-24" aria-label="Services detail">
         <div className="flex flex-col gap-20 lg:gap-28">
-          {SERVICES.map((service, i) => (
+          {SERVICES.map((service, i) => {
+            const imgKey = SERVICE_IMAGE_KEYS[service.slug];
+            const serviceImg = (imgKey && images?.[imgKey]) || service.image;
+            return (
             <article
               key={service.slug}
               id={service.slug}
@@ -36,7 +47,7 @@ export function ServicesPage({ onNavigate }: ServicesPageProps) {
               >
                 <figure className="relative overflow-hidden rounded-[1.75rem] shadow-[0_20px_50px_rgba(34,34,34,0.12)]">
                   <img
-                    src={service.image}
+                    src={serviceImg}
                     alt={service.title}
                     loading="lazy"
                     className="aspect-[4/3] w-full object-cover"
@@ -87,7 +98,8 @@ export function ServicesPage({ onNavigate }: ServicesPageProps) {
                 </Reveal>
               </div>
             </article>
-          ))}
+          );
+          })}
         </div>
       </section>
 
