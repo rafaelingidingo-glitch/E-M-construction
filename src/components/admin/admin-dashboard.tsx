@@ -60,6 +60,21 @@ interface AdminDashboardProps {
 type TabId = "projects" | "images" | "account";
 
 const CATEGORIES = ["Residential", "Commercial", "Civil Works"] as const;
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB Vercel serverless limit
+const ALLOWED_MEDIA_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "video/mp4",
+  "video/webm",
+]);
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
 
 export function AdminDashboard({
   initialUser,
@@ -87,6 +102,14 @@ export function AdminDashboard({
   const [projPublished, setProjPublished] = useState(true);
   const [projUploading, setProjUploading] = useState(false);
   const [projSaving, setProjSaving] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<{
+    type: "uploading" | "success" | "error";
+    message: string;
+  } | null>(null);
+  const [formStatus, setFormStatus] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
   const [busyProjectId, setBusyProjectId] = useState<string | null>(null);
 
   // Site image state
@@ -99,6 +122,9 @@ export function AdminDashboard({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [pwSaving, setPwSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -130,6 +156,8 @@ export function AdminDashboard({
     setProjImage("");
     setProjVideo("");
     setProjPublished(true);
+    setUploadStatus(null);
+    setFormStatus(null);
     setModalOpen(true);
   }
 
@@ -142,11 +170,47 @@ export function AdminDashboard({
     setProjImage(p.image ?? "");
     setProjVideo(p.video ?? "");
     setProjPublished(p.published);
+    setUploadStatus(null);
+    setFormStatus(null);
     setModalOpen(true);
   }
 
   async function handleProjectFileUpload(file: File) {
+    if (projUploading || projSaving) return;
+    setFormStatus(null);
+
+    if (!ALLOWED_MEDIA_TYPES.has(file.type)) {
+      setUploadStatus({
+        type: "error",
+        message:
+          "Upload Failed: Unsupported file type. Use JPG, PNG, WebP, GIF, MP4, or WebM.",
+      });
+      return;
+    }
+
+    if (file.size === 0) {
+      setUploadStatus({
+        type: "error",
+        message: "Upload Failed: The selected file is empty.",
+      });
+      return;
+    }
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setUploadStatus({
+        type: "error",
+        message:
+          "Upload Failed: File exceeds the 4 MB limit. Please compress it and try again.",
+      });
+      return;
+    }
+
     setProjUploading(true);
+    setUploadStatus({
+      type: "uploading",
+      message: `Uploading "${file.name}"...`,
+    });
+
     try {
       const form = new FormData();
       form.append("file", file);
@@ -154,9 +218,17 @@ export function AdminDashboard({
         method: "POST",
         body: form,
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        showNotice("error", data?.error || "Upload failed.");
+        const msg =
+          data?.error ||
+          (res.status === 413
+            ? "File is too large (max 4 MB)."
+            : `Upload failed with status ${res.status}.`);
+        setUploadStatus({
+          type: "error",
+          message: `Upload Failed: ${msg}`,
+        });
         return;
       }
       if (data.mediaType === "video") {
@@ -166,9 +238,16 @@ export function AdminDashboard({
         setProjImage(data.url);
         setProjVideo("");
       }
-      showNotice("success", "Media uploaded successfully.");
+      setUploadStatus({
+        type: "success",
+        message: "Media uploaded successfully.",
+      });
     } catch {
-      showNotice("error", "Network error while uploading media.");
+      setUploadStatus({
+        type: "error",
+        message:
+          "Upload Failed: Network error while uploading. Please check your connection.",
+      });
     } finally {
       setProjUploading(false);
     }
@@ -176,22 +255,48 @@ export function AdminDashboard({
 
   async function handleSaveProject(e: FormEvent) {
     e.preventDefault();
-    if (!projName.trim() || !projNote.trim()) {
-      showNotice("error", "Project title and description are required.");
+    if (projSaving || projUploading || formStatus?.type === "success") return;
+
+    setFormStatus(null);
+    const trimmedName = projName.trim();
+    const trimmedNote = projNote.trim();
+
+    if (!trimmedName) {
+      setFormStatus({
+        type: "error",
+        message: "Project title is required.",
+      });
+      return;
+    }
+    if (trimmedName.length > 140) {
+      setFormStatus({
+        type: "error",
+        message: "Project title must be 140 characters or fewer.",
+      });
+      return;
+    }
+    if (!trimmedNote) {
+      setFormStatus({
+        type: "error",
+        message: "Project description is required.",
+      });
       return;
     }
     if (!projImage.trim() && !projVideo.trim()) {
-      showNotice("error", "Please upload an image or video (or provide a URL).");
+      setFormStatus({
+        type: "error",
+        message: "Please upload an image or video (or enter a valid media URL).",
+      });
       return;
     }
 
     setProjSaving(true);
     try {
       const payload = {
-        name: projName.trim(),
+        name: trimmedName,
         location: projLocation.trim() || "Tanzania",
         category: projCategory,
-        note: projNote.trim(),
+        note: trimmedNote,
         image: projImage.trim() || null,
         video: projVideo.trim() || null,
         published: projPublished,
@@ -207,9 +312,14 @@ export function AdminDashboard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        showNotice("error", data?.error || "Failed to save project.");
+        setFormStatus({
+          type: "error",
+          message:
+            data?.error ||
+            `Failed to ${editingId ? "update" : "create"} project (HTTP ${res.status}).`,
+        });
         return;
       }
 
@@ -217,14 +327,30 @@ export function AdminDashboard({
         setProjects((prev) =>
           prev.map((item) => (item.id === editingId ? data.project : item))
         );
-        showNotice("success", "Project updated.");
+        setFormStatus({
+          type: "success",
+          message: "Project Updated Successfully!",
+        });
+        showNotice("success", "Project updated successfully.");
       } else {
         setProjects((prev) => [data.project, ...prev]);
-        showNotice("success", "Project added and saved to database.");
+        setFormStatus({
+          type: "success",
+          message: "Project Created Successfully!",
+        });
+        showNotice("success", "Project Created Successfully!");
       }
-      setModalOpen(false);
+
+      setTimeout(() => {
+        setModalOpen(false);
+        setFormStatus(null);
+        setUploadStatus(null);
+      }, 1100);
     } catch {
-      showNotice("error", "Network error while saving project.");
+      setFormStatus({
+        type: "error",
+        message: "Network error while saving project. Please try again.",
+      });
     } finally {
       setProjSaving(false);
     }
@@ -281,6 +407,21 @@ export function AdminDashboard({
   }
 
   async function handleReplaceSiteImage(key: string, file: File) {
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      showNotice(
+        "error",
+        "Upload Failed: Please choose a JPG, PNG, WebP, or GIF image."
+      );
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      showNotice(
+        "error",
+        "Upload Failed: Image exceeds the 4 MB limit. Please compress it and try again."
+      );
+      return;
+    }
+
     setBusyImageKey(key);
     try {
       const form = new FormData();
@@ -827,14 +968,30 @@ export function AdminDashboard({
                 >
                   Current Password
                 </label>
-                <input
-                  id="current-pw"
-                  type="password"
-                  required
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-black/10 bg-lightgrey px-4 py-2.5 text-sm outline-none focus:border-brand focus:bg-white"
-                />
+                <div className="relative mt-1.5">
+                  <input
+                    id="current-pw"
+                    type={showCurrentPw ? "text" : "password"}
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="w-full rounded-xl border border-black/10 bg-lightgrey py-2.5 pl-4 pr-11 text-sm outline-none focus:border-brand focus:bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPw((prev) => !prev)}
+                    aria-label={
+                      showCurrentPw ? "Hide current password" : "Show current password"
+                    }
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-mutedtxt transition-colors hover:text-charcoal"
+                  >
+                    {showCurrentPw ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div>
@@ -844,15 +1001,31 @@ export function AdminDashboard({
                 >
                   New Password (min 8 characters)
                 </label>
-                <input
-                  id="new-pw"
-                  type="password"
-                  required
-                  minLength={8}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-black/10 bg-lightgrey px-4 py-2.5 text-sm outline-none focus:border-brand focus:bg-white"
-                />
+                <div className="relative mt-1.5">
+                  <input
+                    id="new-pw"
+                    type={showNewPw ? "text" : "password"}
+                    required
+                    minLength={8}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full rounded-xl border border-black/10 bg-lightgrey py-2.5 pl-4 pr-11 text-sm outline-none focus:border-brand focus:bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPw((prev) => !prev)}
+                    aria-label={
+                      showNewPw ? "Hide new password" : "Show new password"
+                    }
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-mutedtxt transition-colors hover:text-charcoal"
+                  >
+                    {showNewPw ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div>
@@ -862,15 +1035,33 @@ export function AdminDashboard({
                 >
                   Confirm New Password
                 </label>
-                <input
-                  id="confirm-pw"
-                  type="password"
-                  required
-                  minLength={8}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-black/10 bg-lightgrey px-4 py-2.5 text-sm outline-none focus:border-brand focus:bg-white"
-                />
+                <div className="relative mt-1.5">
+                  <input
+                    id="confirm-pw"
+                    type={showConfirmPw ? "text" : "password"}
+                    required
+                    minLength={8}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full rounded-xl border border-black/10 bg-lightgrey py-2.5 pl-4 pr-11 text-sm outline-none focus:border-brand focus:bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPw((prev) => !prev)}
+                    aria-label={
+                      showConfirmPw
+                        ? "Hide confirm password"
+                        : "Show confirm password"
+                    }
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-mutedtxt transition-colors hover:text-charcoal"
+                  >
+                    {showConfirmPw ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
 
               <button
@@ -916,7 +1107,25 @@ export function AdminDashboard({
               Changes are saved directly to the database and appear on the website.
             </p>
 
-            <form onSubmit={handleSaveProject} className="mt-5 space-y-4">
+            <form onSubmit={handleSaveProject} noValidate className="mt-5 space-y-4">
+              {formStatus && (
+                <div
+                  role={formStatus.type === "error" ? "alert" : "status"}
+                  className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                    formStatus.type === "success"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : "border-red-200 bg-red-50 text-red-800"
+                  }`}
+                >
+                  {formStatus.type === "success" ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{formStatus.message}</span>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-mutedtxt">
                   Project Title
@@ -1001,9 +1210,30 @@ export function AdminDashboard({
                     />
                   </label>
                   <span className="text-xs text-mutedtxt">
-                    JPG, PNG, WebP (10MB) or MP4/WebM (50MB)
+                    JPG, PNG, WebP, MP4, WebM (max 4 MB)
                   </span>
                 </div>
+                {uploadStatus && (
+                  <div
+                    role={uploadStatus.type === "error" ? "alert" : "status"}
+                    className={`mt-2 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
+                      uploadStatus.type === "uploading"
+                        ? "border-amber-200 bg-amber-50 text-amber-800"
+                        : uploadStatus.type === "success"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : "border-red-200 bg-red-50 text-red-800"
+                    }`}
+                  >
+                    {uploadStatus.type === "uploading" ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                    ) : uploadStatus.type === "success" ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{uploadStatus.message}</span>
+                  </div>
+                )}
                 <input
                   type="text"
                   value={projVideo || projImage}
@@ -1062,11 +1292,19 @@ export function AdminDashboard({
                 </button>
                 <button
                   type="submit"
-                  disabled={projSaving || projUploading}
-                  className="inline-flex items-center gap-2 rounded-full bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
+                  disabled={
+                    projSaving || projUploading || formStatus?.type === "success"
+                  }
+                  className="inline-flex items-center gap-2 rounded-full bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {projSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {editingId ? "Save Changes" : "Create Project"}
+                  {projSaving
+                    ? editingId
+                      ? "Saving..."
+                      : "Creating..."
+                    : editingId
+                    ? "Save Changes"
+                    : "Create Project"}
                 </button>
               </div>
             </form>

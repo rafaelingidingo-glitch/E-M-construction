@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminPage() {
   const user = await getSessionUser();
   if (!user || (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN")) {
-    redirect("/admin/login");
+    return redirect("/admin/login");
   }
 
   const [projects, images] = await Promise.all([

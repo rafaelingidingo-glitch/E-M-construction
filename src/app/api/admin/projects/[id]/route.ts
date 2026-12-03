@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
+import { del } from "@vercel/blob";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 
 const ALLOWED_CATEGORIES = ["Residential", "Commercial", "Civil Works"];
+
+function isVercelBlobUrl(url: string | null | undefined): url is string {
+  return Boolean(url && url.includes("blob.vercel-storage.com"));
+}
 
 export async function PATCH(
   request: Request,
@@ -113,6 +118,17 @@ export async function DELETE(
     }
 
     await db.project.delete({ where: { id } });
+
+    // Clean up associated Vercel Blob asset to conserve free-tier storage
+    if (process.env.BLOB_READ_WRITE_TOKEN) {
+      const blobUrls = [existing.image, existing.video].filter(isVercelBlobUrl);
+      if (blobUrls.length > 0) {
+        await del(blobUrls).catch((e) =>
+          console.warn("[admin/projects DELETE] blob cleanup skipped:", e)
+        );
+      }
+    }
+
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("[admin/projects DELETE] error:", err);
